@@ -51,13 +51,26 @@ export async function createConversation(): Promise<Conversation> {
   return (await check(res)).json()
 }
 
-export async function ask(conversationId: string, question: string): Promise<string> {
+/** One chunk retrieved by the RAG advisor and given to the model. */
+export interface Source {
+  documentId: string
+  filename: string
+  excerpt: string
+  score: number | null
+}
+
+export interface Answer {
+  text: string
+  sources: Source[]
+}
+
+export async function ask(conversationId: string, question: string): Promise<Answer> {
   const res = await fetch(`/conversations/${encodeURIComponent(conversationId)}/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question }),
   })
-  return (await check(res)).text()
+  return (await check(res)).json()
 }
 
 export async function listFiles(): Promise<SourceDocument[]> {

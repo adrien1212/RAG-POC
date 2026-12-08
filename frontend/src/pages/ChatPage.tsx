@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, ArrowUp, FileText, Plus } from 'lucide-react'
+import { AlertCircle, ArrowUp, ChevronRight, FileText, Plus } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { ask, createConversation, getMessages, listConversations, listFiles } from '../api'
+import { ask, createConversation, getMessages, listConversations, listFiles, type Source } from '../api'
 
 interface Message {
   role: 'user' | 'assistant' | 'error'
   text: string
+  // Only on answers received in this session: sources aren't saved in the history
+  sources?: Source[]
 }
 
 function formatWhen(iso: string) {
@@ -42,7 +44,8 @@ export default function ChatPage({ onOpenDocuments }: { onOpenDocuments: () => v
       }
       return ask(id, q)
     },
-    onSuccess: (answer) => setMessages((m) => [...m, { role: 'assistant', text: answer }]),
+    onSuccess: (answer) =>
+      setMessages((m) => [...m, { role: 'assistant', text: answer.text, sources: answer.sources }]),
     onError: (err) => setMessages((m) => [...m, { role: 'error', text: err.message }]),
     // The first question renames the conversation: refresh the list
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['conversations'] }),
@@ -285,8 +288,44 @@ function MessageRow({ message }: { message: Message }) {
   return (
     <div className="flex animate-rise gap-3">
       <Avatar />
-      <p className="max-w-[68ch] min-w-0 pt-1 text-[15px] leading-7 whitespace-pre-wrap">{message.text}</p>
+      <div className="flex max-w-[68ch] min-w-0 flex-col gap-3 pt-1">
+        <p className="text-[15px] leading-7 whitespace-pre-wrap">{message.text}</p>
+        {message.sources && <Sources sources={message.sources} />}
+      </div>
     </div>
+  )
+}
+
+/** Passages the RAG advisor retrieved and gave to the model for this answer. */
+function Sources({ sources }: { sources: Source[] }) {
+  if (sources.length === 0) {
+    return <p className="text-xs text-ink-3">No passage from your documents was used.</p>
+  }
+  return (
+    <details className="group rounded-lg border border-line text-sm">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-ink-2 select-none hover:bg-panel [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={14} strokeWidth={2} className="transition-transform duration-150 group-open:rotate-90" />
+        {sources.length} {sources.length === 1 ? 'source' : 'sources'}
+      </summary>
+      <ol className="flex flex-col divide-y divide-line border-t border-line">
+        {sources.map((s, i) => (
+          <li key={`${s.documentId}-${i}`} className="flex flex-col gap-1 px-3 py-2.5">
+            <div className="flex items-center gap-2 text-xs">
+              <FileText size={13} strokeWidth={2} className="shrink-0 text-ink-3" />
+              <span className="min-w-0 flex-1 truncate font-medium text-ink-2" title={s.filename}>
+                {s.filename}
+              </span>
+              {s.score != null && (
+                <span className="shrink-0 text-ink-3 tabular-nums" title="Similarity score">
+                  {Math.round(s.score * 100)}%
+                </span>
+              )}
+            </div>
+            <p className="text-xs leading-relaxed whitespace-pre-wrap text-ink-3">{s.excerpt}</p>
+          </li>
+        ))}
+      </ol>
+    </details>
   )
 }
 
